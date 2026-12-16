@@ -29,10 +29,13 @@ if [ -z "${DEFAULT_VERSION}" ]; then
   exit 1
 fi
 VERSION="${TOTALDROP_VERSION:-${DEFAULT_VERSION}}"
+if [[ ! "${VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+  echo "error: invalid TOTALDROP_VERSION '${VERSION}' (expected SemVer 2.0)" >&2
+  exit 1
+fi
 ARCHIVE_STEM="totaldrop-cli-${VERSION}-${TARGET}"
 OUT_DIR="${ROOT_DIR}/dist/${TARGET}"
 
-export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-stable}"
 export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+neon,+aes,+sha2,+crt-static -C control-flow-guard=yes -C link-arg=/GUARD:CF -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=/DYNAMICBASE -C link-arg=/HIGHENTROPYVA -C link-arg=/NXCOMPAT"
 
 echo "==> Building static-CRT CLI for ${TARGET}"
@@ -53,9 +56,9 @@ cp "${ROOT_DIR}/LICENSES/"*.txt "${OUT_DIR}/${ARCHIVE_STEM}/LICENSES/"
 (
   cd "${OUT_DIR}"
   if command -v zip >/dev/null 2>&1; then
-    zip -r "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
+    zip -r -- "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
   else
-    powershell.exe -NoProfile -Command "Compress-Archive -Path '${ARCHIVE_STEM}' -DestinationPath '${ARCHIVE_STEM}.zip' -Force"
+    ARCHIVE_STEM="${ARCHIVE_STEM}" powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; Compress-Archive -LiteralPath $env:ARCHIVE_STEM -DestinationPath ($env:ARCHIVE_STEM + ".zip") -Force -ErrorAction Stop'
   fi
   sha256sum "${ARCHIVE_STEM}.zip" > SHA256SUMS
 )

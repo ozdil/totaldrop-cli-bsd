@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Windows 11 x86-64 (`x86_64-pc-windows-msvc`) standalone CLI archive builder (ADR 0015).
-# Targets the Windows 11 x86-64 hardware baseline (`+aes,+pclmulqdq,+sse4.2`, matching
-# `totaldrop-core/targets/x86_64.toml`; not intended for pre-AES-NI Windows 10 CPUs) and
-# links the MSVC C runtime statically (`+crt-static`) so `totaldrop.exe` runs on clean
-# Windows 11 machines without requiring `vcruntime140.dll`.
+# Links the MSVC C runtime statically (`+crt-static`) with MSVC CFG/CET/ASLR/DEP
+# hardening so `totaldrop.exe` runs on clean Windows machines without requiring
+# `vcruntime140.dll`. Cryptographic crates (`ring`, RustCrypto) detect AES-NI /
+# PCLMULQDQ at runtime rather than requiring static `+aes,+pclmulqdq`.
 
 set -euo pipefail
 
@@ -29,11 +29,14 @@ if [ -z "${DEFAULT_VERSION}" ]; then
   exit 1
 fi
 VERSION="${TOTALDROP_VERSION:-${DEFAULT_VERSION}}"
+if [[ ! "${VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+  echo "error: invalid TOTALDROP_VERSION '${VERSION}' (expected SemVer 2.0)" >&2
+  exit 1
+fi
 ARCHIVE_STEM="totaldrop-cli-${VERSION}-${TARGET}"
 OUT_DIR="${ROOT_DIR}/dist/${TARGET}"
 
-export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-stable}"
-export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+aes,+pclmulqdq,+sse4.2,+crt-static -C control-flow-guard=yes -C link-arg=/GUARD:CF -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=/CETCOMPAT -C link-arg=/DYNAMICBASE -C link-arg=/HIGHENTROPYVA -C link-arg=/NXCOMPAT"
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static -C control-flow-guard=yes -C link-arg=/GUARD:CF -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=/CETCOMPAT -C link-arg=/DYNAMICBASE -C link-arg=/HIGHENTROPYVA -C link-arg=/NXCOMPAT"
 
 echo "==> Building static-CRT CLI for ${TARGET}"
 rustup target add "${TARGET}"
@@ -53,9 +56,9 @@ cp "${ROOT_DIR}/LICENSES/"*.txt "${OUT_DIR}/${ARCHIVE_STEM}/LICENSES/"
 (
   cd "${OUT_DIR}"
   if command -v zip >/dev/null 2>&1; then
-    zip -r "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
+    zip -r -- "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
   else
-    powershell.exe -NoProfile -Command "Compress-Archive -Path '${ARCHIVE_STEM}' -DestinationPath '${ARCHIVE_STEM}.zip' -Force"
+    ARCHIVE_STEM="${ARCHIVE_STEM}" powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; Compress-Archive -LiteralPath $env:ARCHIVE_STEM -DestinationPath ($env:ARCHIVE_STEM + ".zip") -Force -ErrorAction Stop'
   fi
   sha256sum "${ARCHIVE_STEM}.zip" > SHA256SUMS
 )
