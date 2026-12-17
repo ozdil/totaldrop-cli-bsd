@@ -56,7 +56,7 @@ cp "${ROOT_DIR}/LICENSES/"*.txt "${OUT_DIR}/${ARCHIVE_STEM}/LICENSES/"
 (
   cd "${OUT_DIR}"
   if command -v zip >/dev/null 2>&1; then
-    zip -r -- "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
+    zip -r "${ARCHIVE_STEM}.zip" -- "${ARCHIVE_STEM}"
   else
     ARCHIVE_STEM="${ARCHIVE_STEM}" powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; Compress-Archive -LiteralPath $env:ARCHIVE_STEM -DestinationPath ($env:ARCHIVE_STEM + ".zip") -Force -ErrorAction Stop'
   fi

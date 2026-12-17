@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Windows 11 ARM64 (`aarch64-pc-windows-msvc`) standalone CLI archive builder (ADR 0015).
-# Targets the universal Windows 11 ARM64 hardware baseline (`+neon,+aes,+sha2`, matching
-# `totaldrop-core/targets/aarch64.toml` for all Qualcomm Snapdragon 7c/8cx/SQ/X/X2 and
-# NVIDIA N1/N1X SoCs) and links the MSVC C runtime statically (`+crt-static`) so
-# `totaldrop.exe` runs on clean Windows 11 ARM64 machines without requiring `vcruntime140.dll`.
+# Targets the portable ARMv8.0 baseline (`+neon,+crt-static`) with MSVC CFG/ASLR/DEP
+# hardening so `totaldrop.exe` runs on clean Windows 11 ARM64 machines without requiring
+# `vcruntime140.dll`. Cryptographic crates (`ring`, RustCrypto) detect ARMv8 AES / SHA2
+# extensions at runtime rather than requiring static `+aes,+sha2`.
 
 set -euo pipefail
 
@@ -36,7 +36,7 @@ fi
 ARCHIVE_STEM="totaldrop-cli-${VERSION}-${TARGET}"
 OUT_DIR="${ROOT_DIR}/dist/${TARGET}"
 
-export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+neon,+aes,+sha2,+crt-static -C control-flow-guard=yes -C link-arg=/GUARD:CF -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=/DYNAMICBASE -C link-arg=/HIGHENTROPYVA -C link-arg=/NXCOMPAT"
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+neon,+crt-static -C control-flow-guard=yes -C link-arg=/GUARD:CF -C link-arg=/DEPENDENTLOADFLAG:0x800 -C link-arg=/DYNAMICBASE -C link-arg=/HIGHENTROPYVA -C link-arg=/NXCOMPAT"
 
 echo "==> Building static-CRT CLI for ${TARGET}"
 rustup target add "${TARGET}"
@@ -56,7 +56,7 @@ cp "${ROOT_DIR}/LICENSES/"*.txt "${OUT_DIR}/${ARCHIVE_STEM}/LICENSES/"
 (
   cd "${OUT_DIR}"
   if command -v zip >/dev/null 2>&1; then
-    zip -r -- "${ARCHIVE_STEM}.zip" "${ARCHIVE_STEM}"
+    zip -r "${ARCHIVE_STEM}.zip" -- "${ARCHIVE_STEM}"
   else
     ARCHIVE_STEM="${ARCHIVE_STEM}" powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference = "Stop"; Compress-Archive -LiteralPath $env:ARCHIVE_STEM -DestinationPath ($env:ARCHIVE_STEM + ".zip") -Force -ErrorAction Stop'
   fi
